@@ -9,8 +9,9 @@
 *.dll
 *.so
 *.dylib
-server
-gin-demo
+# 根目录下的编译产物（加 / 前缀，避免误伤 cmd/server 目录）
+/server
+/gin-demo
 
 # 测试与覆盖率
 *.test

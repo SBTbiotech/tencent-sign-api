@@ -1,0 +1,38 @@
+# 环境变量（含密钥，绝对不要提交）
+.env
+.env.local
+.env.*.local
+
+# 编译产物
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+server
+gin-demo
+
+# 测试与覆盖率
+*.test
+*.out
+coverage.html
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log
+
+# 个人工作文档
+.docs
+
+# 内部设计文档与交接记录（不公开）
+docs/

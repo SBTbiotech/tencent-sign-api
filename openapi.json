@@ -1,0 +1,453 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "电子签接口服务",
+    "description": "把文档上传到腾讯电子签，发起签署流程，返回每个签署人的签署链接。\n\n接口规范依据腾讯电子签官方文档：https://qian.tencent.com/developers/partner/overview",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "本地开发"
+    }
+  ],
+  "tags": [
+    {
+      "name": "签署流程",
+      "description": "发起签署流程并获取签署链接"
+    }
+  ],
+  "paths": {
+    "/api/sign-flows": {
+      "post": {
+        "tags": [
+          "签署流程"
+        ],
+        "summary": "创建签署流程",
+        "description": "上传一份文档并发起签署流程，返回每个签署人的签署链接。\n\n**注意事项**\n\n1. 请求体必须是 `multipart/form-data`，不能用 JSON。\n2. `params` 是一个 **JSON 字符串**，不是嵌套对象。Apifox 里填在 form-data 的文本字段中即可。\n3. `approvers` 数组的顺序就是签署顺序（有序签署）。\n4. 每个签署人一条链接，**链接绑定签署人身份，不能混用**。\n5. 腾讯在第三方子客场景下不发短信，需调用方自行通知签署人。\n\n**会消耗合同额度**：每成功发起一次扣一份，失败重试前请确认。\n**签名位置**：每个签署方通过 `sign_keyword` 指定自己的锚点，签名框会出现在 PDF 里该锚点所在位置。\n不同签署方必须用不同锚点，否则会串位。",
+        "operationId": "createSignFlow",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "params"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "文档本体。腾讯官方限制：图片（png/jpg/jpeg）≤ 8MB，PDF / Word / Excel 等其他格式 ≤ 60MB。非 PDF 会先转成 PDF 再发起。"
+                  },
+                  "params": {
+                    "type": "string",
+                    "description": "JSON 字符串。结构见下方示例，字段说明见 schema `CreateSignFlowParams`。",
+                    "example": "{\n  \"flow_name\": \"付款审批单_2026_12\",\n  \"approvers\": [\n    {\n      \"type\": 1,\n      \"name\": \"张三\",\n      \"mobile\": \"13800138000\",\n      \"sign_keyword\": \"甲方\"\n    },\n    {\n      \"type\": 1,\n      \"name\": \"李四\",\n      \"mobile\": \"13900139000\",\n      \"sign_keyword\": \"乙方\"\n    }\n  ]\n}"
+                  }
+                }
+              },
+              "encoding": {
+                "params": {
+                  "contentType": "application/json"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSignFlowResponse"
+                },
+                "example": {
+                  "code": 0,
+                  "message": "成功",
+                  "data": {
+                    "flow_id": "yDI1LUUckp64k49dU1Uuwp4xIBL1FkK0",
+                    "expire_in_seconds": 7776000,
+                    "sign_urls": [
+                      {
+                        "type": 1,
+                        "name": "张三",
+                        "mobile": "13800138000",
+                        "sign_url": "https://res.ess.tencent.cn/cdn/h5-activity-beta/jump-mp.html?where=mini&from=SFY&id=yDI1LUUckp64k49dU1Uuwp4xIBL1FkK0&to=MVP_CONTRACT_COVER"
+                      }
+                    ],
+                    "deadline": 1796865472,
+                    "deadline_days": 365
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误。code 为 40001（参数不合法）或 40002（文件超限）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "缺少文件": {
+                    "value": {
+                      "code": 40001,
+                      "message": "缺少 file 字段",
+                      "data": null
+                    }
+                  },
+                  "文件超限": {
+                    "value": {
+                      "code": 40002,
+                      "message": "图片文件不能超过 8MB（当前文件: seal.png）",
+                      "data": null
+                    }
+                  },
+                  "params非JSON": {
+                    "value": {
+                      "code": 40001,
+                      "message": "params 不是合法 JSON: invalid character 'o' in literal null (expecting 'u')",
+                      "data": null
+                    }
+                  },
+                  "合同名为空": {
+                    "value": {
+                      "code": 40001,
+                      "message": "flow_name 必填",
+                      "data": null
+                    }
+                  },
+                  "合同名超长": {
+                    "value": {
+                      "code": 40001,
+                      "message": "flow_name 不能超过 200 个字符，当前 201",
+                      "data": null
+                    }
+                  },
+                  "合同名含非法字符": {
+                    "value": {
+                      "code": 40001,
+                      "message": "flow_name 只能由中文、字母、数字和下划线组成，含非法字符: -",
+                      "data": null
+                    }
+                  },
+                  "签署人为空": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers 必填",
+                      "data": null
+                    }
+                  },
+                  "签署人超限": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers 最多 50 个签署方，当前 51",
+                      "data": null
+                    }
+                  },
+                  "签署人类型非法": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[0].type 只能是 0（企业）或 1（个人）",
+                      "data": null
+                    }
+                  },
+                  "缺姓名": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[0].name 必填",
+                      "data": null
+                    }
+                  },
+                  "缺手机号": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[0].mobile 必填",
+                      "data": null
+                    }
+                  },
+                  "他方企业缺企业名": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[0] 是他方企业签署方，org_name 必填",
+                      "data": null
+                    }
+                  },
+                  "他方企业缺企业标识": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[0] 是他方企业签署方，org_id 必填",
+                      "data": null
+                    }
+                  },
+                  "签署人手机号重复": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[1].mobile 与 approvers[0] 重复，同一份合同的签署人不能重复",
+                      "data": null
+                    }
+                  },
+                  "企业标识重复": {
+                    "value": {
+                      "code": 40001,
+                      "message": "approvers[1].org_id 与 approvers[0] 重复，同一企业的签署方不能重复",
+                      "data": null
+                    }
+                  },
+                  "截止天数超限": {
+                    "value": {
+                      "code": 40001,
+                      "message": "deadline_days 不能超过 3650 天，当前 3651",
+                      "data": null
+                    }
+                  },
+                  "截止天数为负": {
+                    "value": {
+                      "code": 40001,
+                      "message": "deadline_days 不能为负数",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务内部错误。code 为 50001。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "code": 50001,
+                  "message": "服务内部错误",
+                  "data": null
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "腾讯电子签调用失败。code 为 50201。常见原因：密钥错误、企业未实名、参数被腾讯拒绝。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "鉴权失败": {
+                    "value": {
+                      "code": 50201,
+                      "message": "上传文件失败: [TencentCloudSDKError] Code=FailedOperation.AuthFail, Message=业务错误，身份鉴权信息失败, RequestId=xxx",
+                      "data": null
+                    }
+                  },
+                  "应用号不存在": {
+                    "value": {
+                      "code": 50201,
+                      "message": "发起合同失败: [TencentCloudSDKError] Code=InvalidParameterValue, Message=指定的应用号不存在, RequestId=xxx",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateSignFlowParams": {
+        "type": "object",
+        "description": "`params` 字段反序列化后的结构",
+        "required": [
+          "flow_name",
+          "approvers"
+        ],
+        "properties": {
+          "flow_name": {
+            "type": "string",
+            "description": "合同名称。签署人在小程序合同列表里看到的就是它。可重复，不是唯一标识。",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[\\u4e00-\\u9fa5A-Za-z0-9_]+$",
+            "example": "付款审批单_2026_12"
+          },
+          "approvers": {
+            "type": "array",
+            "description": "签署方列表。**数组顺序即签署顺序**（有序签署）。同一份合同里手机号不能重复——腾讯按手机号识别签署人身份，重复会被法规限制拒绝。",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/SignFlowApproverItem"
+            }
+          },
+          "deadline_days": {
+            "type": "integer",
+            "description": "合同签署截止天数，从当前时间起算。不传或传 0 用默认值 365 天。\n\n**注意与 `expire_in_seconds` 的区别**：\n- `deadline_days` / `deadline` 是**合同本身**的有效期，到期未签完合同作废\n- `expire_in_seconds` 是**签署链接**的有效期，固定 90 天\n\n90 天后链接失效但合同仍有效，此时需要重新调接口生成新链接。",
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 365
+          }
+        }
+      },
+      "SignFlowApproverItem": {
+        "type": "object",
+        "required": [
+          "type",
+          "name",
+          "mobile"
+        ],
+        "properties": {
+          "type": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "0 = 企业签署方，1 = 个人签署方",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "签署人真实姓名。腾讯会做实名核验，不能填昵称。",
+            "example": "张三"
+          },
+          "mobile": {
+            "type": "string",
+            "description": "11 位国内手机号",
+            "example": "13800138000"
+          },
+          "org_name": {
+            "type": "string",
+            "description": "企业营业执照全称。`type=0` 且 `is_self=false` 时必填。名称含英文括号时请用中文括号。",
+            "example": "示例科技有限公司"
+          },
+          "org_id": {
+            "type": "string",
+            "description": "该企业在签署平台上的唯一标识。`type=0` 且 `is_self=false` 时必填。",
+            "example": "org_example_001"
+          },
+          "is_self": {
+            "type": "boolean",
+            "description": "`true` 表示本方企业签署。此时企业名称、企业标识、经办人标识全部取服务端配置，无需传 `org_name` / `org_id`。",
+            "example": false
+          },
+          "sign_keyword": {
+            "type": "string",
+            "description": "该签署方在 PDF 里的签名锚点，如「甲方」「乙方」。\n\n**为什么需要**：签署控件按关键字定位时，关键字相同的所有位置都会被放上控件。\n若多个签署方共用一个关键字，一个人签完会把所有同名位置一起填上（串位）。\n每个签署方用各自的锚点，才能各签各的位置。\n\n不传时回落到服务端全局配置 `ESS_SIGN_KEYWORD`。\n\n**模板要求**：锚点在 PDF 里必须独立成词（前后不能有其他字符），\n因为服务端会用 `^...^` 做整词匹配。例如写成「甲方」而不是「甲方（付款方）」。",
+            "example": "甲方"
+          }
+        }
+      },
+      "CreateSignFlowResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "0 表示成功",
+            "example": 0
+          },
+          "message": {
+            "type": "string",
+            "example": "成功"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "flow_id": {
+                "type": "string",
+                "description": "腾讯侧的签署流程 ID（32 位字符串）",
+                "example": "yDI1LUUckp64k49dU1Uuwp4xIBL1FkK0"
+              },
+              "expire_in_seconds": {
+                "type": "integer",
+                "format": "int64",
+                "description": "**签署链接**的有效期（秒），固定 7776000（90 天）。这是常量，不是按合同算的。过期后链接打不开，但合同可能仍有效，需重新生成链接。",
+                "example": 7776000
+              },
+              "sign_urls": {
+                "type": "array",
+                "description": "每个签署人的签署链接，顺序与请求的 `approvers` 一致。",
+                "items": {
+                  "$ref": "#/components/schemas/SignFlowApproverURL"
+                }
+              },
+              "deadline": {
+                "type": "integer",
+                "format": "int64",
+                "description": "合同签署截止时间的 Unix 时间戳（秒）。到期未签完合同作废。这才是业务的真实时限。",
+                "example": 1796865472
+              },
+              "deadline_days": {
+                "type": "integer",
+                "description": "合同签署截止天数，回显实际生效的值（不传时默认 365）。",
+                "example": 365
+              }
+            }
+          }
+        }
+      },
+      "SignFlowApproverURL": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "0 = 企业，1 = 个人",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "张三"
+          },
+          "mobile": {
+            "type": "string",
+            "example": "13800138000"
+          },
+          "sign_url": {
+            "type": "string",
+            "description": "该签署人的签署链接。**绑定签署人身份，只能本人打开**。生成失败时为空字符串。",
+            "example": "https://res.ess.tencent.cn/..."
+          },
+          "error_message": {
+            "type": "string",
+            "description": "链接生成失败原因。为空表示成功。某个签署人失败不影响其他人。",
+            "example": ""
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "业务状态码。40001 参数错误 / 40002 文件超限 / 50001 内部错误 / 50201 上游调用失败",
+            "example": 40001
+          },
+          "message": {
+            "type": "string",
+            "description": "具体原因",
+            "example": "缺少 file 字段"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "example": null
+          }
+        }
+      }
+    }
+  }
+}
